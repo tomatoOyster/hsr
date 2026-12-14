@@ -11,12 +11,18 @@ bullet train pass, and get your shell back.
 This is the first, deliberately small version:
 
 - four train styles, selected with `-y`
-- two options: `-y STYLE` and `-z`
+- options for style, direction, loops, carriages, speed, and mute
 - no configuration files
 - no external libraries
 
 `hsr` exits automatically after the train has gone. Press `Ctrl+C` to stop it
 early; the terminal is restored either way.
+
+## Versioning
+
+Releases use plain integer versions: `1`, `2`, `3`, and so on. Each release
+increments the version by one, regardless of the size of the change. The
+current release is version `2`.
 
 ## Styles
 
@@ -43,6 +49,9 @@ catenary overlay.
 - Four selectable train silhouettes with `-y`
 - Pantograph, overhead wire, and masts on style 1
 - Mirrored train and speed lines for `-z`
+- Repeat the animation with `-x`
+- Add passenger cars with `-c` and freight cars with `-hc`
+- Adjust the speed with `-d`
 - Works on Termux, Linux, macOS, and Windows
 - Restores the cursor, screen, and terminal mode on exit or interruption
 - Uses ANSI escape sequences where available, with a Win32 console fallback
@@ -113,6 +122,10 @@ hsr -y 2        # CR400AF-style
 hsr -y 3        # long-nose style
 hsr -y 4        # double-decker style
 hsr -z -y 2     # any style, left to right
+hsr -x 5        # repeat the crossing 5 times
+hsr -c 5 -hc 5  # append 5 passenger cars and 5 freight cars
+hsr -d 10       # run at speed level 10
+hsr -g          # mute switch
 ```
 
 By default the train enters from the right and exits on the left. `-z` mirrors
@@ -120,10 +133,29 @@ the whole train and the speed lines and sends it the other way:
 
 ![hsr -z running in a terminal](screenshot-z.png)
 
+### Options
+
+| Option | Description | Default |
+| --- | --- | --- |
+| `-y STYLE` | Train style, `1` through `4` | `1` |
+| `-z` | Mirror the train and send it left to right | off |
+| `-x COUNT` | Repeat the crossing `COUNT` times (`1`–`1000000000`) | `1` |
+| `-c COUNT` | Append `COUNT` passenger cars (`0`–`999`) | `0` |
+| `-hc COUNT` | Append `COUNT` freight cars (`0`–`999`) | `0` |
+| `-d SPEED` | Speed level `1`–`10`; `5` is the original speed | `5` |
+| `-g` | Mute switch; audio output is not implemented in this build | off |
+
+Passenger cars are added first, then freight cars. Carriages are appended to
+the lead train; with enough cars the train becomes longer than the terminal and
+simply keeps crossing it. Speed level `10` is about twice as fast as the
+default, and level `1` is about one fifth of it.
+
+Sound is not implemented in this build, so `-g` is accepted as a reserved mute
+switch but does not change any audible output yet.
+
 The valid styles are `1` through `4`. Invalid or missing arguments print a
-short usage message. The program exits when the train leaves the screen. On a
-terminal too small for the selected style it switches to a compact one-line
-train.
+short usage message. The program exits after the final pass. On a terminal too
+small for the selected style it switches to a compact one-line train.
 
 ## How it works
 
@@ -133,7 +165,10 @@ number of windows is chosen from the current terminal width, so a train fits
 both a phone-sized Termux window and a large desktop terminal. Style 1 also
 draws a pantograph, a catenary wire, and simple masts. With `-z`, the train
 geometry is mirrored, while readable glyphs such as windows, wheels, and the
-badge are restored after mirroring.
+badge are restored after mirroring. `-c` and `-hc` append separate carriages
+behind the lead train, and `-x` restarts the animation for each pass. Speed
+level `5` keeps the original pace; other levels scale both the train movement
+and the scrolling speed lines.
 
 Each frame is rendered into an in-memory character canvas and written as one
 screen update. On POSIX systems the program uses `termios` and `ioctl`; on
@@ -160,6 +195,7 @@ hsr/
 ├── Makefile         # build and install
 ├── LICENSE          # MIT
 ├── README.md
+├── READMECN.md
 ├── screenshot.png
 ├── screenshot-z.png
 ├── screenshot-styles.png

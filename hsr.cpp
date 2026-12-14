@@ -457,6 +457,7 @@ void mirrorRow(std::string& row) {
     replaceAll(row, "]====[", "[====]");
     replaceAll(row, ")@(", "(@)");
     replaceAll(row, "]RSH[", "[HSR]");
+    replaceAll(row, "]681Z[", "[Z186]");
     for (std::size_t i = 0; i < row.size(); ++i) {
         if (row[i] == '/') {
             row[i] = '\\';
@@ -486,7 +487,7 @@ void addWheelGroups(std::vector<std::string>& rows, int y, int width,
     }
 }
 
-Train makeStyle1(int availableWidth) {
+Train makeStyle1(int availableWidth, bool z186) {
     // Original HSR silhouette. The renderer adds its pantograph and catenary.
     int windows = (availableWidth - 22) / 7;
     windows = std::max(1, std::min(windows, 14));
@@ -516,7 +517,7 @@ Train makeStyle1(int availableWidth) {
 
     // Continuous lower livery line with the name on it.
     putText(rows, 4, 5, std::string(static_cast<std::size_t>(width - 6), '-'));
-    putText(rows, 4, width / 2 - 4, "[HSR]");
+    putText(rows, 4, width / 2 - (z186 ? 5 : 4), z186 ? "[Z186]" : "[HSR]");
 
     addWheelGroups(rows, 6, width, "(@)  (@)", 20);
 
@@ -638,6 +639,103 @@ Train makeStyle4(int availableWidth) {
     return train;
 }
 
+const int kCarWidth = 14;
+const int kCouplerWidth = 2;
+const int kMaxCarsPerType = 999;
+const int kMaxLoopCount = 1000000000;
+
+std::vector<std::string> makePassengerCar(int height) {
+    if (height == 9) {
+        return {
+            "______________",
+            "| [==]  [==] |",
+            "|            |",
+            "|------------|",
+            "| [==]  [==] |",
+            "|            |",
+            "|============|",
+            "|____________|",
+            "   (@)  (@)   "
+        };
+    }
+    return {
+        "______________",
+        "| [==]  [==] |",
+        "|            |",
+        "|            |",
+        "|============|",
+        "|____________|",
+        "   (@)  (@)   "
+    };
+}
+
+std::vector<std::string> makeFreightCar(int height) {
+    if (height == 9) {
+        return {
+            "______________",
+            "| ########## |",
+            "| ########## |",
+            "| ########## |",
+            "| ########## |",
+            "| ########## |",
+            "|============|",
+            "|____________|",
+            "   (@)  (@)   "
+        };
+    }
+    return {
+        "______________",
+        "| ########## |",
+        "| ########## |",
+        "| ########## |",
+        "|============|",
+        "|____________|",
+        "   (@)  (@)   "
+    };
+}
+
+void appendCars(Train& train, int passengerCars, int freightCars) {
+    if (passengerCars <= 0 && freightCars <= 0) {
+        return;
+    }
+
+    const int height = static_cast<int>(train.rows.size());
+    const int baseWidth = train.width;
+    const int carCount = passengerCars + freightCars;
+    const int finalWidth = baseWidth + carCount * (kCouplerWidth + kCarWidth);
+    std::vector<std::string> rows(static_cast<std::size_t>(height),
+                                  std::string(static_cast<std::size_t>(finalWidth), ' '));
+    for (int y = 0; y < height; ++y) {
+        rows[static_cast<std::size_t>(y)].replace(
+            0, static_cast<std::size_t>(baseWidth), train.rows[static_cast<std::size_t>(y)]);
+    }
+
+    const std::vector<std::string> passenger = makePassengerCar(height);
+    const std::vector<std::string> freight = makeFreightCar(height);
+    int x = baseWidth;
+    for (int i = 0; i < carCount; ++i) {
+        const std::vector<std::string>& car =
+            (i < passengerCars) ? passenger : freight;
+
+        // A short drawbar between cars, aligned with the lower body lines.
+        rows[static_cast<std::size_t>(height - 3)][static_cast<std::size_t>(x)] = '=';
+        rows[static_cast<std::size_t>(height - 3)][static_cast<std::size_t>(x + 1)] = '=';
+        rows[static_cast<std::size_t>(height - 2)][static_cast<std::size_t>(x)] = '_';
+        rows[static_cast<std::size_t>(height - 2)][static_cast<std::size_t>(x + 1)] = '_';
+        x += kCouplerWidth;
+
+        for (int y = 0; y < height; ++y) {
+            rows[static_cast<std::size_t>(y)].replace(
+                static_cast<std::size_t>(x), static_cast<std::size_t>(kCarWidth),
+                car[static_cast<std::size_t>(y)]);
+        }
+        x += kCarWidth;
+    }
+
+    train.rows.swap(rows);
+    train.width = finalWidth;
+}
+
 const int kStyleCount = 4;
 
 int styleMinWidth(int style) {
@@ -664,15 +762,18 @@ const char* styleName(int style) {
     }
 }
 
-Train makeTrain(int availableWidth, int style, bool moveRight) {
+Train makeTrain(int availableWidth, int style, bool moveRight, bool z186,
+                int passengerCars, int freightCars) {
     Train train;
     switch (style) {
         case 2: train = makeStyle2(availableWidth); break;
         case 3: train = makeStyle3(availableWidth); break;
         case 4: train = makeStyle4(availableWidth); break;
         case 1:
-        default: train = makeStyle1(availableWidth); break;
+        default: train = makeStyle1(availableWidth, z186); break;
     }
+
+    appendCars(train, passengerCars, freightCars);
 
     if (moveRight) {
         for (std::size_t i = 0; i < train.rows.size(); ++i) {
@@ -683,6 +784,16 @@ Train makeTrain(int availableWidth, int style, bool moveRight) {
         }
     }
     return train;
+}
+
+std::string compactArt(int width, bool moveRight, bool z186) {
+    const std::string badge = z186 ? "Z186" : "HSR";
+    if (width >= 24) {
+        return moveRight ? ("===[ " + badge + " ]==>")
+                         : ("<==[ " + badge + " ]===");
+    }
+    return moveRight ? ("==[" + badge + "]==>")
+                     : ("<==[" + badge + "]==");
 }
 
 class Canvas {
@@ -780,17 +891,13 @@ void drawSpeedLines(Canvas& canvas, int trainY, int width, double scroll,
 }
 
 std::string renderFrame(int width, int height, const Train& train, int trainX,
-                        double elapsed, bool moveRight) {
+                        double elapsed, bool moveRight, bool z186,
+                        double columnsPerSecond) {
     Canvas canvas(width, height);
 
     if (train.width == 0) {
         // Compact fallback for very small terminals.
-        const char* art;
-        if (width >= 24) {
-            art = moveRight ? "===[ HSR ]==>" : "<==[ HSR ]===";
-        } else {
-            art = moveRight ? "==[HSR]==>" : "<==[HSR]==";
-        }
+        const std::string art = compactArt(width, moveRight, z186);
         const int y = std::max(0, height / 2 - 1);
         canvas.put(y, trainX, art);
         canvas.horizontalLine(std::min(height - 1, y + 1), '=');
@@ -817,7 +924,7 @@ std::string renderFrame(int width, int height, const Train& train, int trainX,
         }
     }
 
-    drawSpeedLines(canvas, bodyY, width, elapsed * 34.0, moveRight,
+    drawSpeedLines(canvas, bodyY, width, elapsed * columnsPerSecond, moveRight,
                    power ? 3 : 0);
 
     // Motion streaks beside the train at body level.
@@ -868,8 +975,22 @@ std::string renderFrame(int width, int height, const Train& train, int trainX,
     return canvas.str();
 }
 
+bool parseIntInRange(const char* value, long minimum, long maximum, int& result) {
+    if (value == nullptr || *value == '\0') {
+        return false;
+    }
+    char* end = nullptr;
+    const long parsed = std::strtol(value, &end, 10);
+    if (end == value || *end != '\0' || parsed < minimum || parsed > maximum) {
+        return false;
+    }
+    result = static_cast<int>(parsed);
+    return true;
+}
+
 void printUsage() {
-    std::fprintf(stderr, "usage: hsr [-z] [-y STYLE]\n");
+    std::fprintf(stderr,
+                 "usage: hsr [-z] [-y STYLE] [-x COUNT] [-c COUNT] [-hc COUNT] [-d 1..10] [-g]\n");
     std::fprintf(stderr, "styles: 1=%s, 2=%s, 3=%s, 4=%s\n",
                  styleName(1), styleName(2), styleName(3), styleName(4));
 }
@@ -878,26 +999,92 @@ void printUsage() {
 
 int main(int argc, char** argv) {
     bool moveRight = false;
+    bool z186 = false;
     int style = 1;
+    int loopCount = 1;
+    int speedLevel = 5;
+    int passengerCars = 0;
+    int freightCars = 0;
+
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-z") == 0) {
             moveRight = true;
+        } else if (std::strcmp(argv[i], "-Z186") == 0) {
+            // Easter egg: replace the [HSR] badge with [Z186].
+            z186 = true;
         } else if (std::strcmp(argv[i], "-y") == 0) {
             if (i + 1 >= argc) {
                 std::fprintf(stderr, "hsr: -y requires a style number\n");
                 printUsage();
                 return 2;
             }
-            const char* value = argv[++i];
-            char* end = nullptr;
-            const long parsed = std::strtol(value, &end, 10);
-            if (end == value || *end != '\0' || parsed < 1 || parsed > kStyleCount) {
+            int value = 0;
+            if (!parseIntInRange(argv[++i], 1, kStyleCount, value)) {
                 std::fprintf(stderr, "hsr: style must be between 1 and %d\n",
                              kStyleCount);
                 printUsage();
                 return 2;
             }
-            style = static_cast<int>(parsed);
+            style = value;
+        } else if (std::strcmp(argv[i], "-x") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "hsr: -x requires a loop count\n");
+                printUsage();
+                return 2;
+            }
+            int value = 0;
+            if (!parseIntInRange(argv[++i], 1, kMaxLoopCount, value)) {
+                std::fprintf(stderr, "hsr: loop count must be between 1 and %d\n",
+                             kMaxLoopCount);
+                printUsage();
+                return 2;
+            }
+            loopCount = value;
+        } else if (std::strcmp(argv[i], "-d") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "hsr: -d requires a speed\n");
+                printUsage();
+                return 2;
+            }
+            int value = 0;
+            if (!parseIntInRange(argv[++i], 1, 10, value)) {
+                std::fprintf(stderr, "hsr: speed must be between 1 and 10\n");
+                printUsage();
+                return 2;
+            }
+            speedLevel = value;
+        } else if (std::strcmp(argv[i], "-c") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "hsr: -c requires a passenger car count\n");
+                printUsage();
+                return 2;
+            }
+            int value = 0;
+            if (!parseIntInRange(argv[++i], 0, kMaxCarsPerType, value)) {
+                std::fprintf(stderr,
+                             "hsr: passenger car count must be between 0 and %d\n",
+                             kMaxCarsPerType);
+                printUsage();
+                return 2;
+            }
+            passengerCars = value;
+        } else if (std::strcmp(argv[i], "-hc") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "hsr: -hc requires a freight car count\n");
+                printUsage();
+                return 2;
+            }
+            int value = 0;
+            if (!parseIntInRange(argv[++i], 0, kMaxCarsPerType, value)) {
+                std::fprintf(stderr,
+                             "hsr: freight car count must be between 0 and %d\n",
+                             kMaxCarsPerType);
+                printUsage();
+                return 2;
+            }
+            freightCars = value;
+        } else if (std::strcmp(argv[i], "-g") == 0) {
+            // Reserved mute switch. Audio output is not implemented yet.
         } else {
             std::fprintf(stderr, "hsr: unknown option '%s'\n", argv[i]);
             printUsage();
@@ -920,69 +1107,101 @@ int main(int argc, char** argv) {
     }
     terminal.updateSize();
 
-    const std::chrono::steady_clock::time_point started =
-        std::chrono::steady_clock::now();
-    std::chrono::steady_clock::time_point nextFrame = started;
+    const double columnsPerSecond =
+        34.0 * static_cast<double>(speedLevel) / 5.0;
+    int completedLoops = 0;
+    bool firstRun = true;
 
-    int lastWidth = -1;
-    int lastHeight = -1;
-    Train train;
-    double duration = 5.0;
-
-    while (!g_interrupted) {
-        terminal.updateSize();
-        const int width = terminal.width();
-        const int height = terminal.height();
-
-        if (width != lastWidth || height != lastHeight) {
-            if (lastWidth >= 0) {
-                terminal.clearScreen();
+    while (!g_interrupted && completedLoops < loopCount) {
+        if (!firstRun) {
+            terminal.clearScreen();
+            std::this_thread::sleep_for(std::chrono::milliseconds(180));
+            if (g_interrupted) {
+                break;
             }
-            if (width >= styleMinWidth(style) && height >= styleMinHeight(style)) {
-                train = makeTrain(width - 2, style, moveRight);
-            } else {
-                train = Train();
-            }
-            lastWidth = width;
-            lastHeight = height;
-
-            const int trainWidth = (train.width > 0) ? train.width
-                                                      : (width >= 24 ? 13 : 10);
-            double seconds = (static_cast<double>(width) + trainWidth) / 34.0;
-            seconds = std::max(2.8, std::min(seconds, 7.0));
-            duration = seconds;
-
-            nextFrame = std::chrono::steady_clock::now();
         }
+        firstRun = false;
 
-        const double elapsed = std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - started).count();
-        if (elapsed >= duration) {
-            break;
-        }
-
-        const double progress = std::max(0.0, std::min(elapsed / duration, 1.0));
-        const int activeTrainWidth = (train.width > 0) ? train.width
-                                                       : (width >= 24 ? 13 : 10);
-        const double travel = static_cast<double>(width) + activeTrainWidth;
-        const double trainX = moveRight
-                                  ? -(static_cast<double>(activeTrainWidth) - 1.0) +
-                                        progress * travel
-                                  : (width - 1) - progress * travel;
-        const std::string frame = renderFrame(width, height, train,
-                                              static_cast<int>(std::lround(trainX)),
-                                              elapsed, moveRight);
-        if (!terminal.present(frame)) {
-            break;
-        }
-
-        nextFrame += std::chrono::milliseconds(33);
-        const std::chrono::steady_clock::time_point now =
+        const std::chrono::steady_clock::time_point runStarted =
             std::chrono::steady_clock::now();
-        if (nextFrame < now) {
-            nextFrame = now;
+        std::chrono::steady_clock::time_point nextFrame = runStarted;
+
+        int lastWidth = -1;
+        int lastHeight = -1;
+        Train train;
+        double duration = 1.0;
+
+        while (!g_interrupted) {
+            terminal.updateSize();
+            const int width = terminal.width();
+            const int height = terminal.height();
+
+            if (width != lastWidth || height != lastHeight) {
+                if (lastWidth >= 0) {
+                    terminal.clearScreen();
+                }
+                if (width >= styleMinWidth(style) &&
+                    height >= styleMinHeight(style)) {
+                    train = makeTrain(width - 2, style, moveRight, z186,
+                                      passengerCars, freightCars);
+                } else {
+                    train = Train();
+                }
+                lastWidth = width;
+                lastHeight = height;
+
+                const int trainWidth =
+                    (train.width > 0)
+                        ? train.width
+                        : static_cast<int>(
+                              compactArt(width, moveRight, z186).size());
+                duration = (static_cast<double>(width) + trainWidth) /
+                           columnsPerSecond;
+                nextFrame = std::chrono::steady_clock::now();
+            }
+
+            const double elapsed = std::chrono::duration<double>(
+                std::chrono::steady_clock::now() - runStarted).count();
+            if (elapsed >= duration) {
+                break;
+            }
+
+            const double progress =
+                std::max(0.0, std::min(elapsed / duration, 1.0));
+            const int activeTrainWidth =
+                (train.width > 0)
+                    ? train.width
+                    : static_cast<int>(
+                          compactArt(width, moveRight, z186).size());
+            const double travel =
+                static_cast<double>(width) + activeTrainWidth;
+            const double trainX =
+                moveRight
+                    ? -(static_cast<double>(activeTrainWidth) - 1.0) +
+                          progress * travel
+                    : (width - 1) - progress * travel;
+            const std::string frame =
+                renderFrame(width, height, train,
+                            static_cast<int>(std::lround(trainX)), elapsed,
+                            moveRight, z186, columnsPerSecond);
+            if (!terminal.present(frame)) {
+                terminal.stop();
+                return g_interrupted ? 130 : 0;
+            }
+
+            nextFrame += std::chrono::milliseconds(33);
+            const std::chrono::steady_clock::time_point now =
+                std::chrono::steady_clock::now();
+            if (nextFrame < now) {
+                nextFrame = now;
+            }
+            std::this_thread::sleep_until(nextFrame);
         }
-        std::this_thread::sleep_until(nextFrame);
+
+        if (g_interrupted) {
+            break;
+        }
+        ++completedLoops;
     }
 
     terminal.stop();
