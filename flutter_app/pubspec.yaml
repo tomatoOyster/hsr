@@ -1,0 +1,21 @@
+name: hsr
+description: "HSR ASCII train animation viewer"
+publish_to: 'none'
+
+version: 3.0.0+13
+
+environment:
+  sdk: ^3.14.3
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

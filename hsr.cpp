@@ -458,6 +458,7 @@ void mirrorRow(std::string& row) {
     replaceAll(row, ")@(", "(@)");
     replaceAll(row, "]RSH[", "[HSR]");
     replaceAll(row, "]681Z[", "[Z186]");
+    replaceAll(row, "]=[", "[=]");
     for (std::size_t i = 0; i < row.size(); ++i) {
         if (row[i] == '/') {
             row[i] = '\\';
@@ -487,6 +488,21 @@ void addWheelGroups(std::vector<std::string>& rows, int y, int width,
     }
 }
 
+void addRoofEquipment(std::vector<std::string>& rows, int startX, int step,
+                      int width) {
+    for (int x = startX; x + 3 <= width - 2; x += step) {
+        putText(rows, 0, x, "[=]");
+    }
+}
+
+void addBaseDoors(std::vector<std::string>& rows, int rowA, int rowB,
+                  int firstX, int width) {
+    for (int x = firstX; x + 1 < width - 1; x += 21) {
+        putText(rows, rowA, x, "||");
+        putText(rows, rowB, x, "||");
+    }
+}
+
 Train makeStyle1(int availableWidth, bool z186) {
     // Original HSR silhouette. The renderer adds its pantograph and catenary.
     int windows = (availableWidth - 22) / 7;
@@ -507,6 +523,7 @@ Train makeStyle1(int availableWidth, bool z186) {
     putText(rows, 2, 12, "____/");
     putText(rows, 3, 7, "____/");
     putText(rows, 4, 2, "__/");
+    addRoofEquipment(rows, 30, 28, width);
 
     putText(rows, 5, 1, makeLowerLip(width));
 
@@ -514,9 +531,12 @@ Train makeStyle1(int availableWidth, bool z186) {
     for (int i = 0; i < windows; ++i) {
         putText(rows, 1, 24 + i * 7, "[==]");
     }
+    putText(rows, 2, 18, "[==]");
+    addBaseDoors(rows, 2, 3, 28, width);
 
     // Continuous lower livery line with the name on it.
     putText(rows, 4, 5, std::string(static_cast<std::size_t>(width - 6), '-'));
+    putText(rows, 4, 2, "oo");
     putText(rows, 4, width / 2 - (z186 ? 5 : 4), z186 ? "[Z186]" : "[HSR]");
 
     addWheelGroups(rows, 6, width, "(@)  (@)", 20);
@@ -548,6 +568,7 @@ Train makeStyle2(int availableWidth) {
     putText(rows, 2, 13, "____/");
     putText(rows, 3, 8, "____/");
     putText(rows, 4, 4, "___/");
+    addRoofEquipment(rows, 32, 28, width);
     putText(rows, 5, 1, makeLowerLip(width));
 
     // Wider cab glazing and a bold single livery band.
@@ -555,7 +576,9 @@ Train makeStyle2(int availableWidth) {
     for (int i = 0; i < windows; ++i) {
         putText(rows, 1, 34 + i * 7, "[==]");
     }
+    addBaseDoors(rows, 2, 3, 38, width);
     putText(rows, 4, 9, std::string(static_cast<std::size_t>(width - 10), '='));
+    putText(rows, 4, 4, "oo");
 
     addWheelGroups(rows, 6, width, "O=O", 18);
 
@@ -582,12 +605,16 @@ Train makeStyle3(int availableWidth) {
     putText(rows, 2, 18, "______/");
     putText(rows, 3, 12, "_____/");
     putText(rows, 4, 6, "____/");
+    addRoofEquipment(rows, 38, 28, width);
     putText(rows, 5, 1, makeLowerLip(width));
 
     for (int i = 0; i < windows; ++i) {
         putText(rows, 1, 38 + i * 7, "[==]");
     }
+    putText(rows, 2, 26, "[==]");
+    addBaseDoors(rows, 2, 3, 42, width);
     putText(rows, 4, 11, std::string(static_cast<std::size_t>(width - 12), '-'));
+    putText(rows, 4, 6, "oo");
 
     addWheelGroups(rows, 6, width, "(@)  (@)", 20);
 
@@ -616,6 +643,7 @@ Train makeStyle4(int availableWidth) {
     putText(rows, 4, 6, "____/");
     putText(rows, 5, 3, "__/");
     putText(rows, 6, 1, "__/");
+    addRoofEquipment(rows, 30, 28, width);
 
     std::string lowerLip;
     lowerLip.reserve(static_cast<std::size_t>(width));
@@ -628,8 +656,11 @@ Train makeStyle4(int availableWidth) {
         putText(rows, 1, 28 + i * 7, "[==]");
         putText(rows, 4, 28 + i * 7, "[==]");
     }
+    putText(rows, 2, 20, "[==]");
+    addBaseDoors(rows, 2, 5, 32, width);
     putText(rows, 3, 15, std::string(static_cast<std::size_t>(width - 16), '-'));
     putText(rows, 6, 5, std::string(static_cast<std::size_t>(width - 6), '-'));
+    putText(rows, 6, 1, "oo");
 
     addWheelGroups(rows, 8, width, "(@)  (@)", 20);
 
@@ -639,62 +670,136 @@ Train makeStyle4(int availableWidth) {
     return train;
 }
 
-const int kCarWidth = 14;
+const int kDefaultCarWidth = 28;
+const int kMinCarWidth = 8;
+const int kMaxCarWidth = 999;
 const int kCouplerWidth = 2;
 const int kMaxCarsPerType = 999;
 const int kMaxLoopCount = 1000000000;
 
-std::vector<std::string> makePassengerCar(int height) {
+std::string makeCarBodyRow(int width, char fill) {
+    return "|" + std::string(static_cast<std::size_t>(width - 2), fill) + "|";
+}
+
+std::string makePassengerWindowRow(int width) {
+    std::string row(static_cast<std::size_t>(width), ' ');
+    row.front() = '|';
+    row.back() = '|';
+
+    // Keep the old 14-column car's two-window layout while spreading more
+    // windows evenly across longer cars.
+    const int windows = (width - 2) / 6;
+    const int leftover = width - windows * 6;
+    int x = 1 + leftover / 2;
+    for (int i = 0; i < windows; ++i) {
+        row.replace(static_cast<std::size_t>(x), 4, "[==]");
+        x += 6;
+    }
+    return row;
+}
+
+std::string makeCarWheelsRow(int width) {
+    std::string row(static_cast<std::size_t>(width), ' ');
+    const std::string glyph = "(@)  (@)";
+    auto place = [&row, &glyph](int x) {
+        if (x >= 0 &&
+            x + static_cast<int>(glyph.size()) <= static_cast<int>(row.size())) {
+            row.replace(static_cast<std::size_t>(x), glyph.size(), glyph);
+        }
+    };
+
+    if (width >= 24) {
+        place(3);
+        place(width - 11);
+    } else if (width >= static_cast<int>(glyph.size())) {
+        place((width - static_cast<int>(glyph.size())) / 2);
+    }
+    return row;
+}
+
+std::string makeCarRoof(int width) {
+    std::string roof(static_cast<std::size_t>(width), '_');
+    if (width >= 14) {
+        const int x = (width - 3) / 2;
+        roof.replace(static_cast<std::size_t>(x), 3, "[=]");
+    }
+    return roof;
+}
+
+std::vector<std::string> makePassengerCar(int height, int carWidth) {
+    const std::string roof = makeCarRoof(carWidth);
+    const std::string windowRow = makePassengerWindowRow(carWidth);
+    const std::string wallRow = makeCarBodyRow(carWidth, ' ');
+    const std::string dashRow = makeCarBodyRow(carWidth, '-');
+    const std::string stripeRow = makeCarBodyRow(carWidth, '=');
+    const std::string lowerRow = makeCarBodyRow(carWidth, '_');
+    const std::string wheelsRow = makeCarWheelsRow(carWidth);
+    std::string doorRow = wallRow;
+    if (carWidth >= 20) {
+        doorRow.replace(2, 2, "||");
+        doorRow.replace(static_cast<std::size_t>(carWidth - 4), 2, "||");
+    }
+
     if (height == 9) {
         return {
-            "______________",
-            "| [==]  [==] |",
-            "|            |",
-            "|------------|",
-            "| [==]  [==] |",
-            "|            |",
-            "|============|",
-            "|____________|",
-            "   (@)  (@)   "
+            roof,
+            windowRow,
+            doorRow,
+            dashRow,
+            windowRow,
+            doorRow,
+            stripeRow,
+            lowerRow,
+            wheelsRow
         };
     }
     return {
-        "______________",
-        "| [==]  [==] |",
-        "|            |",
-        "|            |",
-        "|============|",
-        "|____________|",
-        "   (@)  (@)   "
+        roof,
+        windowRow,
+        doorRow,
+        doorRow,
+        stripeRow,
+        lowerRow,
+        wheelsRow
     };
 }
 
-std::vector<std::string> makeFreightCar(int height) {
+std::vector<std::string> makeFreightCar(int height, int carWidth) {
+    const std::string roof = makeCarRoof(carWidth);
+    std::string cargo(static_cast<std::size_t>(carWidth - 4), '#');
+    for (int i = 4; i + 1 < static_cast<int>(cargo.size()); i += 5) {
+        cargo[static_cast<std::size_t>(i)] = '|';
+    }
+    const std::string cargoRow = "| " + cargo + " |";
+    const std::string stripeRow = makeCarBodyRow(carWidth, '=');
+    const std::string lowerRow = makeCarBodyRow(carWidth, '_');
+    const std::string wheelsRow = makeCarWheelsRow(carWidth);
+
     if (height == 9) {
         return {
-            "______________",
-            "| ########## |",
-            "| ########## |",
-            "| ########## |",
-            "| ########## |",
-            "| ########## |",
-            "|============|",
-            "|____________|",
-            "   (@)  (@)   "
+            roof,
+            cargoRow,
+            cargoRow,
+            cargoRow,
+            cargoRow,
+            cargoRow,
+            stripeRow,
+            lowerRow,
+            wheelsRow
         };
     }
     return {
-        "______________",
-        "| ########## |",
-        "| ########## |",
-        "| ########## |",
-        "|============|",
-        "|____________|",
-        "   (@)  (@)   "
+        roof,
+        cargoRow,
+        cargoRow,
+        cargoRow,
+        stripeRow,
+        lowerRow,
+        wheelsRow
     };
 }
 
-void appendCars(Train& train, int passengerCars, int freightCars) {
+void appendCars(Train& train, int passengerCars, int freightCars, int carWidth) {
     if (passengerCars <= 0 && freightCars <= 0) {
         return;
     }
@@ -702,7 +807,7 @@ void appendCars(Train& train, int passengerCars, int freightCars) {
     const int height = static_cast<int>(train.rows.size());
     const int baseWidth = train.width;
     const int carCount = passengerCars + freightCars;
-    const int finalWidth = baseWidth + carCount * (kCouplerWidth + kCarWidth);
+    const int finalWidth = baseWidth + carCount * (kCouplerWidth + carWidth);
     std::vector<std::string> rows(static_cast<std::size_t>(height),
                                   std::string(static_cast<std::size_t>(finalWidth), ' '));
     for (int y = 0; y < height; ++y) {
@@ -710,8 +815,8 @@ void appendCars(Train& train, int passengerCars, int freightCars) {
             0, static_cast<std::size_t>(baseWidth), train.rows[static_cast<std::size_t>(y)]);
     }
 
-    const std::vector<std::string> passenger = makePassengerCar(height);
-    const std::vector<std::string> freight = makeFreightCar(height);
+    const std::vector<std::string> passenger = makePassengerCar(height, carWidth);
+    const std::vector<std::string> freight = makeFreightCar(height, carWidth);
     int x = baseWidth;
     for (int i = 0; i < carCount; ++i) {
         const std::vector<std::string>& car =
@@ -726,10 +831,10 @@ void appendCars(Train& train, int passengerCars, int freightCars) {
 
         for (int y = 0; y < height; ++y) {
             rows[static_cast<std::size_t>(y)].replace(
-                static_cast<std::size_t>(x), static_cast<std::size_t>(kCarWidth),
+                static_cast<std::size_t>(x), static_cast<std::size_t>(carWidth),
                 car[static_cast<std::size_t>(y)]);
         }
-        x += kCarWidth;
+        x += carWidth;
     }
 
     train.rows.swap(rows);
@@ -763,7 +868,7 @@ const char* styleName(int style) {
 }
 
 Train makeTrain(int availableWidth, int style, bool moveRight, bool z186,
-                int passengerCars, int freightCars) {
+                int passengerCars, int freightCars, int carWidth) {
     Train train;
     switch (style) {
         case 2: train = makeStyle2(availableWidth); break;
@@ -773,7 +878,7 @@ Train makeTrain(int availableWidth, int style, bool moveRight, bool z186,
         default: train = makeStyle1(availableWidth, z186); break;
     }
 
-    appendCars(train, passengerCars, freightCars);
+    appendCars(train, passengerCars, freightCars, carWidth);
 
     if (moveRight) {
         for (std::size_t i = 0; i < train.rows.size(); ++i) {
@@ -990,7 +1095,7 @@ bool parseIntInRange(const char* value, long minimum, long maximum, int& result)
 
 void printUsage() {
     std::fprintf(stderr,
-                 "usage: hsr [-z] [-y STYLE] [-x COUNT] [-c COUNT] [-hc COUNT] [-d 1..10] [-g]\n");
+                 "usage: hsr [-z] [-y STYLE] [-x COUNT] [-c COUNT] [-hc COUNT] [-cl LENGTH] [-d 1..10] [-g]\n");
     std::fprintf(stderr, "styles: 1=%s, 2=%s, 3=%s, 4=%s\n",
                  styleName(1), styleName(2), styleName(3), styleName(4));
 }
@@ -1005,6 +1110,7 @@ int main(int argc, char** argv) {
     int speedLevel = 5;
     int passengerCars = 0;
     int freightCars = 0;
+    int carWidth = kDefaultCarWidth;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "-z") == 0) {
@@ -1083,6 +1189,21 @@ int main(int argc, char** argv) {
                 return 2;
             }
             freightCars = value;
+        } else if (std::strcmp(argv[i], "-cl") == 0) {
+            if (i + 1 >= argc) {
+                std::fprintf(stderr, "hsr: -cl requires a car length\n");
+                printUsage();
+                return 2;
+            }
+            int value = 0;
+            if (!parseIntInRange(argv[++i], kMinCarWidth, kMaxCarWidth, value)) {
+                std::fprintf(stderr,
+                             "hsr: car length must be between %d and %d\n",
+                             kMinCarWidth, kMaxCarWidth);
+                printUsage();
+                return 2;
+            }
+            carWidth = value;
         } else if (std::strcmp(argv[i], "-g") == 0) {
             // Reserved mute switch. Audio output is not implemented yet.
         } else {
@@ -1143,7 +1264,7 @@ int main(int argc, char** argv) {
                 if (width >= styleMinWidth(style) &&
                     height >= styleMinHeight(style)) {
                     train = makeTrain(width - 2, style, moveRight, z186,
-                                      passengerCars, freightCars);
+                                      passengerCars, freightCars, carWidth);
                 } else {
                     train = Train();
                 }

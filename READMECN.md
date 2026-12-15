@@ -4,20 +4,24 @@
 
 ![hsr 在终端中运行](screenshot.png)
 
-## 状态
+## HSR 3
 
-这是一个刻意保持小巧的首个版本：
+HSR 3 同时提供终端实现和 Flutter Android 应用：
 
-- 四种车型，通过 `-y` 选择
-- 选项涵盖车型、方向、循环、车厢、速度和静音
-- 没有配置文件
-- 没有外部库
+- C++11 终端版（`hsr.cpp`、`hsr.exe`）
+- Dart 终端版（`hsr.dart`）
+- Flutter Android 应用（GitHub Release 中提供按 ABI 拆分的 APK）
+- C++/Dart 命令行版：新增车厢长度 `-cl`、列车细节和隐藏的 `-Z186` 彩蛋
+- Android 应用：设置持久化、5 种主题、液态玻璃设置页、横屏模式、列车高度位置、
+  连续点击 10 次“重来”的彩蛋和可选的 CC0 列车音效
+
+终端版本暂时没有声音；音效只包含在 Android 应用中。
 
 最后一趟列车驶过后 `hsr` 会自动退出。按 `Ctrl+C` 可提前停止；无论哪种方式，终端都会被恢复。
 
 ## 版本号
 
-版本号使用纯整数：`1`、`2`、`3`……每次发布版本号加一，与更新大小无关。当前版本为 `2`。
+版本号使用纯整数：`1`、`2`、`3`……每次发布版本号加一，与更新大小无关。当前版本为 `3`。
 
 ## 车型
 
@@ -131,12 +135,14 @@ hsr -g          # 静音开关
 | `-x COUNT` | 循环行驶 `COUNT` 次（`1`–`1000000000`） | `1` |
 | `-c COUNT` | 在车头后添加 `COUNT` 节客车（`0`–`999`） | `0` |
 | `-hc COUNT` | 在车头后添加 `COUNT` 节货车（`0`–`999`） | `0` |
+| `-cl LENGTH` | 车厢长度（`8`–`999` 列） | `28` |
 | `-d SPEED` | 速度等级 `1`–`10`；`5` 是原来的默认速度 | `5` |
 | `-g` | 静音开关；当前版本还没有实现声音输出 | 关闭 |
+| `-Z186` | 隐藏彩蛋：把 `[HSR]` 标识换成 `[Z186]` | 关闭 |
 
 客车会先添加，然后添加货车。车厢接在主列车后面；车厢足够多时，列车会比终端还长，但会继续穿过终端。速度等级 `10` 约为默认速度的两倍，等级 `1` 约为默认速度的五分之一。
 
-当前版本还没有实现声音，因此 `-g` 会被接受并保留为静音开关，但暂时不会改变任何可听输出。
+C++/Dart 终端版暂时还没有实现声音，因此 `-g` 会被接受并保留为静音开关，但暂时不会改变任何可听输出。Android 应用包含本地列车音效和自己的静音控制。
 
 有效车型为 `1` 到 `4`。无效或缺失的参数会打印简短用法信息。最后一趟结束后程序退出。终端对于所选车型来说太小时，会切换成紧凑的单行列车。
 
@@ -145,6 +151,25 @@ hsr -g          # 静音开关
 `hsr` 通过一小组车型参数程序化构建每列列车：车头长度、车窗行数、涂装图案、车身高度和车轮符号。车窗数量根据当前终端宽度选择，因此列车既能适应手机大小的 Termux 窗口，也能适应大型桌面终端。车型 1 还会绘制受电弓、接触网导线和简单的电线杆。使用 `-z` 时，列车几何结构会被镜像，而车窗、车轮和标识等可读字形会在镜像后恢复。`-c` 和 `-hc` 会在主列车后面追加独立车厢，`-x` 会重新开始每一趟动画。速度等级 `5` 保持原来的节奏；其他等级会同时缩放列车移动速度和速度线的滚动速度。
 
 每一帧都渲染到内存中的字符画布，并作为一次屏幕更新写出。在 POSIX 系统上，程序使用 `termios` 和 `ioctl`；在 Windows 上使用控制台 API，并在可用时使用虚拟终端处理。信号处理器只设置停止标志；实际的终端恢复由主循环完成。
+
+## Dart 命令行版与 Android 应用
+
+Dart 命令行版使用相同的参数：
+
+```sh
+dart run hsr.dart
+dart run hsr.dart -y 2 -x 3 -c 2 -hc 2 -cl 40 -d 8 -z
+```
+
+Flutter Android 源码位于 `flutter_app/`。按 ABI 构建：
+
+```sh
+cd flutter_app
+flutter pub get
+flutter build apk --release --split-per-abi
+```
+
+应用功能说明见 [`flutter_app/README.md`](flutter_app/README.md)。
 
 ## Termux 打包
 
@@ -156,18 +181,26 @@ hsr -g          # 静音开关
 
 ```text
 hsr/
-├── hsr.cpp          # 动画
-├── Makefile         # 构建和安装
-├── LICENSE          # MIT
+├── hsr.cpp          # C++ 终端实现（MIT）
+├── hsr.dart         # Dart 终端实现（CC BY-NC 4.0）
+├── Makefile         # C++ 构建和安装
+├── LICENSE          # C++ 实现的 MIT 许可证
+├── LICENSE-DART     # Dart 和 Flutter 应用的 CC BY-NC 4.0
+├── LICENSING.md     # 许可证范围和第三方声明
 ├── README.md
 ├── READMECN.md
 ├── screenshot.png
 ├── screenshot-z.png
 ├── screenshot-styles.png
+├── flutter_app/     # Flutter Android 应用源码和测试
 └── termux/
     └── build.sh     # Termux 本地构建/安装辅助脚本
 ```
 
 ## 许可证
 
-MIT。见 [LICENSE](LICENSE)。
+C++ 实现使用 MIT 许可证，见 [LICENSE](LICENSE)。
+
+Dart 实现和 Flutter Android 应用使用 Creative Commons
+Attribution-NonCommercial 4.0 International（CC BY-NC 4.0）许可证，见
+[LICENSE-DART](LICENSE-DART) 和 [LICENSING.md](LICENSING.md)。

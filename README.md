@@ -6,14 +6,20 @@ bullet train pass, and get your shell back.
 
 ![hsr running in a terminal](screenshot.png)
 
-## Status
+## HSR 3
 
-This is the first, deliberately small version:
+HSR 3 includes both terminal implementations and the Flutter Android app:
 
-- four train styles, selected with `-y`
-- options for style, direction, loops, carriages, speed, and mute
-- no configuration files
-- no external libraries
+- C++11 terminal build (`hsr.cpp`, `hsr.exe`)
+- Dart terminal port (`hsr.dart`)
+- Flutter Android app (split APKs in the GitHub Release)
+- C++/Dart CLI: carriage length `-cl`, improved train details, and the hidden `-Z186` badge
+- Android app: settings persistence, 5 themes, glass settings panel, landscape
+  lock, train-height position, 10-tap `重来` easter egg, and an optional CC0
+  train sound
+
+The terminal builds still have no sound output; the bundled sound is only in
+the Android app.
 
 `hsr` exits automatically after the train has gone. Press `Ctrl+C` to stop it
 early; the terminal is restored either way.
@@ -22,7 +28,7 @@ early; the terminal is restored either way.
 
 Releases use plain integer versions: `1`, `2`, `3`, and so on. Each release
 increments the version by one, regardless of the size of the change. The
-current release is version `2`.
+current release is version `3`.
 
 ## Styles
 
@@ -51,6 +57,7 @@ catenary overlay.
 - Mirrored train and speed lines for `-z`
 - Repeat the animation with `-x`
 - Add passenger cars with `-c` and freight cars with `-hc`
+- Set carriage length with `-cl`
 - Adjust the speed with `-d`
 - Works on Termux, Linux, macOS, and Windows
 - Restores the cursor, screen, and terminal mode on exit or interruption
@@ -114,6 +121,30 @@ mingw32-make
 Windows 10 or later (Windows Terminal or a VT-enabled console) is recommended.
 If VT sequences are unavailable, `hsr` falls back to direct console drawing.
 
+### Dart CLI
+
+The Dart terminal port uses the same command-line options:
+
+```sh
+dart run hsr.dart
+dart run hsr.dart -y 2 -x 3 -c 2 -hc 2 -cl 40 -d 8 -z
+```
+
+Only the Dart standard library is required.
+
+### Android app
+
+The Flutter Android source is in `flutter_app/`. Build split APKs with:
+
+```sh
+cd flutter_app
+flutter pub get
+flutter build apk --release --split-per-abi
+```
+
+See [`flutter_app/README.md`](flutter_app/README.md) for the app settings and
+features. The app supports Android 7.0 (API 24) and newer.
+
 ## Usage
 
 ```sh
@@ -142,16 +173,19 @@ the whole train and the speed lines and sends it the other way:
 | `-x COUNT` | Repeat the crossing `COUNT` times (`1`–`1000000000`) | `1` |
 | `-c COUNT` | Append `COUNT` passenger cars (`0`–`999`) | `0` |
 | `-hc COUNT` | Append `COUNT` freight cars (`0`–`999`) | `0` |
+| `-cl LENGTH` | Carriage length (`8`–`999` columns) | `28` |
 | `-d SPEED` | Speed level `1`–`10`; `5` is the original speed | `5` |
 | `-g` | Mute switch; audio output is not implemented in this build | off |
+| `-Z186` | Hidden easter egg: show the Z186 badge | off |
 
 Passenger cars are added first, then freight cars. Carriages are appended to
 the lead train; with enough cars the train becomes longer than the terminal and
 simply keeps crossing it. Speed level `10` is about twice as fast as the
 default, and level `1` is about one fifth of it.
 
-Sound is not implemented in this build, so `-g` is accepted as a reserved mute
-switch but does not change any audible output yet.
+Sound is not implemented in the C++/Dart terminal builds, so `-g` is accepted
+as a reserved mute switch there. The Android app includes a bundled train
+sound with its own mute controls.
 
 The valid styles are `1` through `4`. Invalid or missing arguments print a
 short usage message. The program exits after the final pass. On a terminal too
@@ -191,18 +225,26 @@ source archive URL, checksum, maintainer, and MIT license metadata.
 
 ```text
 hsr/
-├── hsr.cpp          # the animation
-├── Makefile         # build and install
-├── LICENSE          # MIT
+├── hsr.cpp          # C++ terminal implementation (MIT)
+├── hsr.dart         # Dart terminal implementation (CC BY-NC 4.0)
+├── Makefile         # C++ build and install
+├── LICENSE          # MIT license for the C++ implementation
+├── LICENSE-DART     # CC BY-NC 4.0 for Dart and the Flutter app
+├── LICENSING.md     # license scope and third-party notices
 ├── README.md
 ├── READMECN.md
 ├── screenshot.png
 ├── screenshot-z.png
 ├── screenshot-styles.png
+├── flutter_app/     # Flutter Android app source and tests
 └── termux/
     └── build.sh     # local Termux build/install helper
 ```
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+The C++ implementation is licensed under MIT. See [LICENSE](LICENSE).
+
+The Dart implementation and Flutter Android app are licensed under Creative
+Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). See
+[LICENSE-DART](LICENSE-DART) and [LICENSING.md](LICENSING.md).
